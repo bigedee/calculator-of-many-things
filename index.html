@@ -45,21 +45,24 @@
       -webkit-perspective: 1500px;
       touch-action: pan-y;
       user-select: none;
+      transform: translateZ(0);
     }
 
     .deck-card-slot {
       position: absolute;
       top: 50%;
       left: 50%;
-      width: min(92vw, 390px);
-      height: min(79vh, 650px);
-      min-height: 550px;
+      width: min(84vw, 351px);
+      height: min(72vh, 585px);
+      min-height: 495px;
       transform-style: flat;
       -webkit-transform-style: flat;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      contain: layout style paint;
       transition:
-        transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
-        opacity 0.4s ease,
-        filter 0.4s ease;
+        transform 0.46s cubic-bezier(0.18, 0.9, 0.24, 1),
+        opacity 0.32s cubic-bezier(0.18, 0.9, 0.24, 1);
       will-change: transform, opacity;
     }
 
@@ -67,64 +70,63 @@
       transition: none !important;
     }
 
-    /* 3D Flip Wrapper */
+    /* Smooth Cross-Flip Wrapper (avoids iOS Safari 3D backface/z-fighting bugs) */
     .card-flip-inner {
       position: relative;
       width: 100%;
       height: 100%;
-      perspective: 1400px;
-      -webkit-perspective: 1400px;
-      transform-style: preserve-3d;
-      -webkit-transform-style: preserve-3d;
-      transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
-      will-change: transform;
-    }
-
-    .card-flip-inner.is-flipped {
-      transform: rotateY(180deg);
-      -webkit-transform: rotateY(180deg);
+      transform-style: flat;
+      -webkit-transform-style: flat;
     }
 
     /* Hardware Calculator Chassis */
     .card-face {
       position: absolute;
       inset: 0;
-      backface-visibility: hidden;
-      -webkit-backface-visibility: hidden;
-      border-radius: 28px;
+      border-radius: 26px;
       overflow: hidden;
       display: flex;
       flex-direction: column;
       background: linear-gradient(165deg, #1d222a 0%, #14181e 55%, #101318 100%);
       border: 1px solid rgba(255, 255, 255, 0.08);
       box-shadow:
-        0 28px 60px -18px rgba(0, 0, 0, 0.78),
-        0 10px 24px -8px rgba(0, 0, 0, 0.55),
+        0 24px 52px -18px rgba(0, 0, 0, 0.78),
+        0 10px 22px -8px rgba(0, 0, 0, 0.55),
         inset 0 1px 0 rgba(255, 255, 255, 0.12),
         inset 0 -2px 0 rgba(0, 0, 0, 0.65);
+      transition:
+        transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.26s ease;
+      will-change: transform, opacity;
     }
 
     .card-face-front {
-      transform: rotateY(0deg) translateZ(1px);
-      -webkit-transform: rotateY(0deg) translateZ(1px);
+      transform: scale(1) translateY(0);
+      opacity: 1;
       z-index: 2;
+      pointer-events: auto;
     }
 
     .card-face-back {
-      transform: rotateY(180deg) translateZ(1px);
-      -webkit-transform: rotateY(180deg) translateZ(1px);
       background: linear-gradient(165deg, #171b22 0%, #111419 100%);
+      transform: scale(0.95) translateY(10px);
+      opacity: 0;
       z-index: 1;
+      pointer-events: none;
     }
 
     .card-flip-inner.is-flipped .card-face-front {
-      pointer-events: none;
+      transform: scale(0.95) translateY(-10px);
+      opacity: 0;
       z-index: 1;
+      pointer-events: none;
     }
 
     .card-flip-inner.is-flipped .card-face-back {
-      pointer-events: auto;
+      transform: scale(1) translateY(0);
+      opacity: 1;
       z-index: 2;
+      pointer-events: auto;
     }
 
     /* Recessed Backlit LCD Screen */
@@ -426,7 +428,7 @@
     </button>
 
     <!-- 3D Deck Viewport -->
-    <div id="deckViewport" class="deck-viewport relative w-full h-[min(81vh,675px)] min-h-[570px] flex items-center justify-center">
+    <div id="deckViewport" class="deck-viewport relative w-full h-[min(75vh,612px)] min-h-[518px] flex items-center justify-center">
       <!-- Cards injected by JS -->
     </div>
 
@@ -1302,24 +1304,23 @@
           slot.style.opacity = '0';
           slot.style.pointerEvents = 'none';
           slot.style.zIndex = '0';
-          slot.style.transform = `translate(-50%, -50%) translateX(${offset > 0 ? 480 : -480}px) scale(0.75)`;
+          slot.style.transform = `translate3d(${offset > 0 ? 480 : -480}px, -50%, 0) scale(0.75)`;
           return;
         }
 
-        const baseSpread = isNarrow ? 50 : 185;
-        const translateX = offset * baseSpread + (offset === 0 ? dragOffsetX : dragOffsetX * 0.24);
-        const translateY = abs * 12;
+        const baseSpread = isNarrow ? 45 : 168;
+        const translateX = offset * baseSpread + (offset === 0 ? dragOffsetX : dragOffsetX * 0.28);
+        const translateY = abs * 11;
         const scale = offset === 0 ? 1 : (abs === 1 ? 0.87 : 0.76);
-        const rotateZ = offset === 0 ? (dragOffsetX * 0.018) : offset * 2.5;
-        const rotateY = offset * -10;
-        const opacity = offset === 0 ? 1 : (abs === 1 ? (isNarrow ? 0.45 : 0.72) : 0.22);
+        const rotateZ = offset === 0 ? (dragOffsetX * 0.015) : offset * 1.8;
+        const opacity = offset === 0 ? 1 : (abs === 1 ? (isNarrow ? 0.48 : 0.72) : 0.22);
 
         slot.style.zIndex = String(30 - abs * 10);
         slot.style.opacity = String(opacity);
-        slot.style.filter = offset === 0 ? 'none' : `brightness(${abs === 1 ? 0.75 : 0.5})`;
         slot.style.pointerEvents = abs <= 1 ? 'auto' : 'none';
         slot.style.cursor = offset === 0 ? 'default' : 'pointer';
-        slot.style.transform = `translate(-50%, -50%) translateX(${translateX}px) translateY(${translateY}px) scale(${scale}) rotateY(${rotateY}deg) rotateZ(${rotateZ}deg)`;
+        slot.style.transform = `translate(-50%, -50%) translate3d(${translateX}px, ${translateY - (slot.offsetHeight * 0.5 - slot.offsetHeight * 0.5)}px, 0) scale(${scale}) rotate(${rotateZ}deg)`;
+        slot.style.transform = `translate3d(calc(-50% + ${translateX}px), calc(-50% + ${translateY}px), 0) scale(${scale}) rotate(${rotateZ}deg)`;
       });
     }
 
@@ -1630,7 +1631,7 @@
     });
 
     // Swipe / Drag Gestures (disabled when flipped or pressing keypad/inputs)
-    let dragState = { active: false, startX: 0, startY: 0, dx: 0, isHorizontal: null };
+    let dragState = { active: false, startX: 0, startY: 0, dx: 0, isHorizontal: null, rafId: null };
 
     deckViewport.addEventListener('pointerdown', (e) => {
       const activeCard = state.cards[state.activeIndex];
@@ -1656,12 +1657,22 @@
         dragState.dx = dx;
         document.querySelectorAll('.deck-card-slot').forEach(s => s.classList.add('dragging'));
         const atEdge = (state.activeIndex === 0 && dx > 0) || (state.activeIndex === state.cards.length - 1 && dx < 0);
-        applyDeckPositions(atEdge ? dx * 0.28 : dx);
+        const dampedDx = atEdge ? dx * 0.28 : dx;
+        if (!dragState.rafId) {
+          dragState.rafId = requestAnimationFrame(() => {
+            dragState.rafId = null;
+            applyDeckPositions(dampedDx);
+          });
+        }
       }
     });
 
     function finishDrag() {
       if (!dragState.active) return;
+      if (dragState.rafId) {
+        cancelAnimationFrame(dragState.rafId);
+        dragState.rafId = null;
+      }
       const dx = dragState.dx;
       const wasHorizontal = dragState.isHorizontal;
       dragState.active = false;

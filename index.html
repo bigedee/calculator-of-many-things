@@ -40,13 +40,11 @@
       overflow-x: clip;
     }
 
-    /* 3D Deck Perspective */
+    /* Deck Viewport (perspective removed to prevent iOS Safari GPU layer flashing) */
     .deck-viewport {
-      perspective: 1500px;
-      -webkit-perspective: 1500px;
       touch-action: pan-y;
       user-select: none;
-      transform: translateZ(0);
+      -webkit-user-select: none;
     }
 
     /* Smooth Lift-and-Slide Swap (avoids iOS Safari 3D backface/z-fighting bugs) */
@@ -77,6 +75,8 @@
         transform 0.32s cubic-bezier(0.2, 0.9, 0.25, 1),
         opacity 0.22s ease;
       will-change: transform, opacity;
+      -webkit-backface-visibility: hidden;
+      backface-visibility: hidden;
     }
 
     .card-face-front {
@@ -108,30 +108,22 @@
       pointer-events: auto;
     }
 
+    /* Flex-centered slot using pure pixel translate3d (no calc(), no contain) */
     .deck-card-slot {
       position: absolute;
-      left: 50%;
-      top: 50%;
+      left: auto;
+      top: auto;
       width: min(352px, 84vw);
       height: clamp(430px, 64dvh, 560px);
       transform-origin: center center;
-      transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.25s ease;
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
       will-change: transform, opacity;
-      contain: layout style paint;
+      -webkit-backface-visibility: hidden;
+      backface-visibility: hidden;
     }
 
     .deck-card-slot.dragging {
       transition: none;
-    }
-
-    /* Peel-and-Deal outgoing / incoming card polish */
-    .deck-card-slot.deal-out-left {
-      transform: translate3d(-50%, -50%, 0) scale(0.95) !important;
-      opacity: 0 !important;
-    }
-    .deck-card-slot.deal-out-right {
-      transform: translate3d(-50%, -50%, 0) scale(0.95) !important;
-      opacity: 0 !important;
     }
 
     /* Recessed Backlit LCD Screen */
@@ -380,6 +372,14 @@
     </div>
 
     <div class="flex items-center gap-2 shrink-0">
+      <button id="refreshAppBtn" type="button" title="Refresh to newest version (keeps saved data)" aria-label="Refresh app to newest version"
+        class="tactile-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#181c23] hover:bg-[#222832] text-slate-200 border border-white/10 shadow-md text-xs font-semibold">
+        <svg id="refreshAppIcon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+          <path d="M21 3v6h-6"/>
+        </svg>
+        <span class="hidden sm:inline">Refresh</span>
+      </button>
       <button id="newCardTopBtn" class="tactile-btn inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#181c23] hover:bg-[#222832] text-slate-200 border border-white/10 shadow-md text-xs font-semibold">
         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
           <path d="M12 5v14M5 12h14"/>
@@ -402,8 +402,13 @@
   <!-- Player Level & EXP Bar -->
   <section aria-label="Player level and experience bar" class="w-full max-w-md mx-auto px-4 pb-1.5 z-20">
     <div id="expBarShell" class="exp-bar-shell rounded-2xl px-3 py-2 flex items-center gap-2.5">
-      <div id="expLevelBadge" class="shrink-0 px-2 py-1 rounded-lg bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 font-mono text-[11px] font-extrabold tracking-tight shadow-md">
-        LVL 1
+      <div class="shrink-0 flex flex-col items-center gap-0.5">
+        <div id="expLevelBadge" class="px-2 py-0.5 rounded-lg bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 font-mono text-[11px] font-extrabold tracking-tight shadow-md">
+          LVL 1
+        </div>
+        <div id="expRankBadge" class="px-1.5 py-0.5 rounded bg-white/5 border border-white/10 font-mono text-[9px] font-bold uppercase tracking-wider text-slate-300 leading-none">
+          Rank: Scrap
+        </div>
       </div>
       <div class="flex-1 min-w-0">
         <div class="flex items-center justify-between text-[10px] font-mono font-bold mb-1">
@@ -432,7 +437,7 @@
       </svg>
     </button>
 
-    <!-- 3D Deck Viewport -->
+    <!-- Deck Viewport (flex-centered so .deck-card-slot uses pure pixel translate3d) -->
     <div id="deckViewport" class="deck-viewport relative w-full h-full max-h-[612px] min-h-0 flex items-center justify-center">
       <!-- Cards injected by JS -->
     </div>
@@ -520,10 +525,28 @@
   <script>
     /**
      * Calculator of Many Things — Dark Classic Hardware Deck
+     * Includes iOS Safari GPU compositing & smooth DOM-reuse animation fixes.
      */
     const STORAGE_KEY = 'calc_of_many_things_dark_v2';
     const EXP_STORAGE_KEY = 'calc_of_many_things_exp_v1';
     const DEFAULT_EXP_PER_LOG = 15;
+    const METAL_RANKS = [
+      { name: 'Scrap',     bg: 'linear-gradient(180deg, #78716c 0%, #44403c 100%)', text: '#fafaf9', badge: '#a8a29e', border: 'rgba(168,162,158,0.45)' },
+      { name: 'Iron',      bg: 'linear-gradient(180deg, #94a3b8 0%, #475569 100%)', text: '#0f172a', badge: '#cbd5e1', border: 'rgba(148,163,184,0.45)' },
+      { name: 'Bronze',    bg: 'linear-gradient(180deg, #d97706 0%, #92400e 100%)', text: '#fff7ed', badge: '#fdba74', border: 'rgba(217,119,6,0.45)' },
+      { name: 'Copper',    bg: 'linear-gradient(180deg, #ea580c 0%, #9a3412 100%)', text: '#fff7ed', badge: '#fb923c', border: 'rgba(234,88,12,0.45)' },
+      { name: 'Silver',    bg: 'linear-gradient(180deg, #f8fafc 0%, #94a3b8 100%)', text: '#0f172a', badge: '#e2e8f0', border: 'rgba(226,232,240,0.55)' },
+      { name: 'Gold',      bg: 'linear-gradient(180deg, #fde047 0%, #ca8a04 100%)', text: '#1c1917', badge: '#fde047', border: 'rgba(250,204,21,0.55)' },
+      { name: 'Platinum',  bg: 'linear-gradient(180deg, #e0f2fe 0%, #7dd3fc 100%)', text: '#082f49', badge: '#bae6fd', border: 'rgba(125,211,252,0.55)' },
+      { name: 'Palladium', bg: 'linear-gradient(180deg, #c4b5fd 0%, #7c3aed 100%)', text: '#f5f3ff', badge: '#ddd6fe', border: 'rgba(196,181,253,0.55)' },
+      { name: 'Rhodium',   bg: 'linear-gradient(180deg, #fef08a 0%, #f472b6 50%, #38bdf8 100%)', text: '#0f172a', badge: '#f9a8d4', border: 'rgba(244,114,182,0.6)' }
+    ];
+
+    function getRankForLevel(level) {
+      const idx = Math.min(METAL_RANKS.length - 1, Math.floor((Math.max(1, level) - 1) / 5));
+      return METAL_RANKS[idx];
+    }
+
     const THEMES = {
       amber: {
         name: 'Amber',
@@ -736,20 +759,29 @@
 
     function renderExpBar() {
       const badge = document.getElementById('expLevelBadge');
+      const rankBadge = document.getElementById('expRankBadge');
       const readout = document.getElementById('expReadout');
       const totalEl = document.getElementById('expTotalCoins');
       const fill = document.getElementById('expProgressFill');
       if (!badge || !readout || !totalEl || !fill) return;
 
+      const rank = getRankForLevel(state.exp.level);
       const needed = getExpNeeded(state.exp.level);
       const pct = Math.min(100, Math.max(0, (state.exp.currentExp / needed) * 100));
       badge.textContent = `LVL ${state.exp.level}`;
+      badge.style.background = rank.bg;
+      badge.style.color = rank.text;
+      if (rankBadge) {
+        rankBadge.textContent = `Rank: ${rank.name}`;
+        rankBadge.style.color = rank.badge;
+        rankBadge.style.borderColor = rank.border;
+      }
       readout.textContent = `${Math.floor(state.exp.currentExp)} / ${needed} EXP`;
       totalEl.textContent = `🪙 ${Math.floor(state.exp.totalExp).toLocaleString()} TOTAL`;
       fill.style.width = `${pct}%`;
     }
 
-    function triggerLevelUpCelebration(newLevel) {
+    function triggerLevelUpCelebration(newLevel, rankedUp = false) {
       const shell = document.getElementById('expBarShell');
       if (shell) {
         shell.classList.remove('level-up-flash');
@@ -758,10 +790,13 @@
         setTimeout(() => shell.classList.remove('level-up-flash'), 700);
       }
 
+      const rank = getRankForLevel(newLevel);
       // Non-blocking Level Up banner
       const banner = document.createElement('div');
       banner.className = 'level-up-banner px-5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 via-yellow-300 to-amber-500 text-slate-950 font-mono font-extrabold text-sm tracking-wider shadow-2xl border border-yellow-100';
-      banner.textContent = `★ LEVEL UP! LVL ${newLevel} ★`;
+      banner.textContent = rankedUp
+        ? `★ RANK UP! ${rank.name.toUpperCase()} (LVL ${newLevel}) ★`
+        : `★ LEVEL UP! LVL ${newLevel} ★`;
       document.body.appendChild(banner);
       setTimeout(() => banner.remove(), 2250);
 
@@ -803,12 +838,15 @@
       state.exp.currentExp += amount;
       state.exp.totalExp += amount;
 
+      const prevRank = getRankForLevel(state.exp.level).name;
       let leveledUp = false;
       while (state.exp.currentExp >= getExpNeeded(state.exp.level)) {
         state.exp.currentExp -= getExpNeeded(state.exp.level);
         state.exp.level += 1;
         leveledUp = true;
       }
+      const nextRank = getRankForLevel(state.exp.level).name;
+      const rankedUp = leveledUp && nextRank !== prevRank;
 
       saveState();
       renderExpBar();
@@ -822,7 +860,7 @@
       }
 
       if (leveledUp) {
-        triggerLevelUpCelebration(state.exp.level);
+        triggerLevelUpCelebration(state.exp.level, rankedUp);
       }
     }
 
@@ -1309,7 +1347,7 @@
           slot.style.opacity = '0';
           slot.style.pointerEvents = 'none';
           slot.style.zIndex = '0';
-          slot.style.transform = `translate3d(${offset > 0 ? 480 : -480}px, -50%, 0) scale(0.75)`;
+          slot.style.transform = `translate3d(${offset > 0 ? 480 : -480}px, 0px, 0) scale(0.75)`;
           return;
         }
 
@@ -1326,7 +1364,7 @@
         slot.style.opacity = String(opacity);
         slot.style.pointerEvents = abs <= 1 ? 'auto' : 'none';
         slot.style.cursor = offset === 0 ? 'default' : 'pointer';
-        slot.style.transform = `translate3d(calc(-50% + ${translateX}px), calc(-50% + ${translateY}px), 0) scale(${scale})`;
+        slot.style.transform = `translate3d(${translateX}px, ${translateY}px, 0) scale(${scale})`;
       });
     }
 
@@ -1382,20 +1420,17 @@
       const clamped = Math.max(0, Math.min(state.cards.length - 1, index));
       if (clamped === state.activeIndex) return;
 
-      const direction = clamped > state.activeIndex ? 'left' : 'right';
-      const currentSlot = document.querySelector(`.deck-card-slot[data-index="${state.activeIndex}"]`);
-
-      state.flippedCardId = null;
-      state.activeIndex = clamped;
-
-      if (currentSlot) {
-        currentSlot.classList.add(direction === 'left' ? 'deal-out-left' : 'deal-out-right');
-        setTimeout(() => {
-          renderDeck();
-        }, 150);
-      } else {
-        renderDeck();
+      // Close flip state on the outgoing card without rebuilding the DOM
+      if (state.flippedCardId) {
+        const prevInner = document.querySelector(`.card-flip-inner[data-card-id="${state.flippedCardId}"]`);
+        if (prevInner) prevInner.classList.remove('is-flipped');
+        state.flippedCardId = null;
       }
+
+      state.activeIndex = clamped;
+      applyDeckPositions(0);
+      renderIndexBar();
+      updateControls();
     }
 
     function logValueToCard(card, rawVal, noteText) {
@@ -1785,6 +1820,61 @@
       document.getElementById('overviewModal').classList.add('hidden');
     });
     document.getElementById('newCardTopBtn').addEventListener('click', createNewCard);
+    document.getElementById('refreshAppBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('refreshAppBtn');
+      const icon = document.getElementById('refreshAppIcon');
+      if (btn) btn.disabled = true;
+      if (icon) icon.classList.add('animate-spin');
+
+      // 1. Preserve all local save data before refreshing
+      saveState();
+
+      // 2. Update any Service Worker registrations and clear stale Cache Storage entries
+      try {
+        if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(registrations.map(reg => reg.update().catch(() => {})));
+        }
+        if ('caches' in window && caches.keys) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(key => caches.delete(key).catch(() => {})));
+        }
+      } catch (err) {
+        console.warn('Cache/SW cleanup skipped:', err);
+      }
+
+      // 3. Inside Canvas/sandboxed previews (srcdoc/blob/about:), skip page navigation
+      const isHostedPage = /^https?:$/i.test(window.location.protocol) && window.self === window.top;
+      if (!isHostedPage) {
+        setTimeout(() => {
+          loadState();
+          renderExpBar();
+          renderDeck();
+          if (icon) icon.classList.remove('animate-spin');
+          if (btn) btn.disabled = false;
+          showToast('Refreshed in place — saved data kept!');
+        }, 320);
+        return;
+      }
+
+      // 4. On a hosted/installed browser, perform a cache-busting hard reload
+      showToast('Refreshing to newest version…');
+      setTimeout(() => {
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.set('v', String(Date.now()));
+          window.location.replace(url.toString());
+        } catch (err) {
+          try {
+            window.location.reload();
+          } catch {
+            if (icon) icon.classList.remove('animate-spin');
+            if (btn) btn.disabled = false;
+            showToast('Reload blocked; saved data is safe.');
+          }
+        }
+      }, 320);
+    });
     document.getElementById('overviewNewCardBtn').addEventListener('click', () => {
       document.getElementById('overviewModal').classList.add('hidden');
       createNewCard();

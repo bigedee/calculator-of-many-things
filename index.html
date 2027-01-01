@@ -131,12 +131,7 @@
         inset 0 -2px 0 rgba(0, 0, 0, 0.65);
       -webkit-backface-visibility: hidden;
       backface-visibility: hidden;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.22s ease;
-    }
-
-    .card-vertical-scroll.tasks-revealed .task-card {
+      will-change: transform;
       opacity: 1;
       pointer-events: auto;
     }
@@ -805,6 +800,7 @@
       flippedCardId: null,
       openHistoryMap: {}, // cardId -> boolean
       exprMap: {},        // cardId -> current LCD calculator expression string
+      editingTaskHeaderId: null,
       exp: {
         level: 1,
         currentExp: 0,
@@ -814,6 +810,41 @@
 
     function getExpNeeded(level) {
       return 100 + (Math.max(1, level) - 1) * 50;
+    }
+
+    function getTodayKey() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+
+    const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    function getWeekKey(date = new Date()) {
+      const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+      const diff = d.getDay();
+      d.setDate(d.getDate() - diff);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function resetDailyTasksIfNeeded() {
+      const today = getTodayKey();
+      const todayDow = new Date().getDay();
+      let changed = false;
+      state.cards.forEach(card => {
+        if (!Array.isArray(card.tasks)) return;
+        card.tasks.forEach(task => {
+          if (task.done && task.lastCompletedDate !== today) {
+            if (task.daily) {
+              task.done = false;
+              changed = true;
+            } else if (Array.isArray(task.resetDays) && task.resetDays.includes(todayDow)) {
+              task.done = false;
+              changed = true;
+            }
+          }
+        });
+      });
+      if (changed) saveState();
     }
 
     function loadState() {
@@ -846,6 +877,7 @@
       if (!state.cards.length) {
         state.cards = getDefaultCards();
       }
+      resetDailyTasksIfNeeded();
     }
 
     function saveState() {
@@ -1431,23 +1463,49 @@
       const theme = THEMES[card.theme] || THEMES.amber;
       const tasks = Array.isArray(card.tasks) ? card.tasks : [];
       const doneCount = tasks.filter(t => t.done).length;
+      const taskHeader = (card.taskTitle && card.taskTitle.trim()) ? card.taskTitle.trim() : `${card.title} Tasks`;
+      const isEditingHeader = state.editingTaskHeaderId === card.id;
 
       const listHtml = tasks.length === 0
         ? `<div class="text-[11px] font-mono text-slate-500 text-center py-10">NO TASKS YET — ADD ONE ABOVE</div>`
-        : tasks.map(task => `
-          <div class="flex items-center gap-2.5 py-2.5 border-b border-white/5 last:border-b-0">
-            <input type="checkbox" data-action="toggle-task" data-task-id="${task.id}" ${task.done ? 'checked' : ''}
-              class="w-4 h-4 rounded accent-amber-500 shrink-0 cursor-pointer"
-              style="accent-color:${theme.accent};" />
-            <span class="flex-1 min-w-0 text-xs font-medium break-words ${task.done ? 'line-through text-slate-500' : 'text-slate-200'}">
-              ${escapeHtml(task.text)}
-            </span>
-            <button type="button" data-action="delete-task" data-task-id="${task.id}" title="Delete task"
-              class="p-1 rounded hover:bg-white/10 text-slate-500 hover:text-rose-400 shrink-0">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-            </button>
+        : tasks.map(task => {
+            const hasDays = Array.isArray(task.resetDays) && task.resetDays.length > 0;
+            const daysBadgeText = hasDays
+              ? `↻ ${task.resetDays.slice().sort((a, b) => a - b).map(d => DAY_LABELS[d]).join(',')}`
+              : '';
+            return `
+          <div class="flex flex-col gap-1.5 py-2.5 border-b border-white/5 last:border-b-0">
+            <div class="flex items-center gap-2.5">
+              <input type="checkbox" data-action="toggle-task" data-task-id="${task.id}" ${task.done ? 'checked' : ''}
+                class="w-4 h-4 rounded accent-amber-500 shrink-0 cursor-pointer"
+                style="accent-color:${theme.accent};" />
+              <span class="flex-1 min-w-0 text-xs font-medium break-words ${task.done ? 'line-through text-slate-500' : 'text-slate-200'}">
+                ${escapeHtml(task.text)}
+              </span>
+              <button type="button" data-action="toggle-task-daily" data-task-id="${task.id}" title="${task.daily ? 'Resets every day (tap to disable)' : 'Tap to reset every day'}"
+                class="tactile-btn shrink-0 px-1.5 py-0.5 rounded-md border text-[9px] font-mono font-bold uppercase tracking-wider ${task.daily ? 'text-slate-950 border-transparent' : 'bg-white/5 border-white/10 text-slate-500 hover:text-slate-300'}"
+                style="${task.daily ? `background:${theme.accent};` : ''}">
+                ↻ Daily
+              </button>
+              <button type="button" data-action="delete-task" data-task-id="${task.id}" title="Delete task"
+                class="p-1 rounded hover:bg-white/10 text-slate-500 hover:text-rose-400 shrink-0">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+              </button>
+            </div>
+            ${!task.daily ? `
+              <div class="pl-6 flex items-center gap-1 flex-wrap">
+                ${DAY_LABELS.map((lbl, dIdx) => {
+                  const active = Array.isArray(task.resetDays) && task.resetDays.includes(dIdx);
+                  return `<button type="button" data-action="toggle-task-day" data-task-id="${task.id}" data-day="${dIdx}"
+                    class="tactile-btn px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border ${active ? 'text-slate-950 border-transparent' : 'bg-white/5 border-white/10 text-slate-500 hover:text-slate-300'}"
+                    style="${active ? `background:${theme.accent};` : ''}">${lbl[0]}</button>`;
+                }).join('')}
+                ${daysBadgeText ? `<span class="ml-1 text-[9px] font-mono text-slate-400">${daysBadgeText}</span>` : ''}
+              </div>
+            ` : ''}
           </div>
-        `).join('');
+        `;
+          }).join('');
 
       return `
         <div class="task-card" data-card-id="${card.id}">
@@ -1456,10 +1514,28 @@
 
           <!-- Header -->
           <div class="px-4 pt-3 pb-2.5 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
-            <div class="flex items-center gap-2 min-w-0">
+            <div class="flex items-center gap-2 min-w-0 flex-1">
               <span class="text-base shrink-0">${escapeHtml(card.emoji)}</span>
-              <div class="min-w-0">
-                <h2 class="text-sm font-extrabold tracking-tight text-slate-100 truncate">${escapeHtml(card.title)} Tasks</h2>
+              <div class="min-w-0 flex-1">
+                ${isEditingHeader ? `
+                  <form data-role="rename-task-header-form" data-card-id="${card.id}" class="flex items-center gap-1.5">
+                    <input name="taskTitle" type="text" maxlength="32" value="${escapeHtml(taskHeader)}" aria-label="Task card header"
+                      class="flex-1 min-w-0 px-2 py-1 rounded-lg bg-[#0d1015] border border-white/25 text-xs font-bold text-slate-100 focus:outline-none focus:border-white/50" />
+                    <button type="submit" class="tactile-btn shrink-0 px-2 py-1 rounded-lg text-[10px] font-extrabold"
+                      style="background:${theme.accent}; color:${theme.btnText};">
+                      Save
+                    </button>
+                  </form>
+                ` : `
+                  <button type="button" data-action="rename-task-header" title="Tap to rename header"
+                    class="group flex items-center gap-1.5 max-w-full text-left focus:outline-none">
+                    <h2 class="text-sm font-extrabold tracking-tight text-slate-100 truncate group-hover:text-white">${escapeHtml(taskHeader)}</h2>
+                    <svg class="w-3 h-3 text-slate-500 group-hover:text-slate-200 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 20h9"/>
+                      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+                    </svg>
+                  </button>
+                `}
                 <span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-[10px] font-mono font-bold text-slate-300">
                   ${doneCount} / ${tasks.length} Done
                 </span>
@@ -1472,14 +1548,30 @@
           </div>
 
           <!-- Add Task Form -->
-          <form data-role="add-task-form" data-card-id="${card.id}" class="px-3.5 py-2.5 border-b border-white/5 flex items-center gap-2 shrink-0">
-            <input name="taskText" type="text" maxlength="100" required placeholder="Add a custom task..."
-              class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#0d1015] border border-white/10 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-white/30" />
-            <button type="submit"
-              class="tactile-btn shrink-0 px-3 py-2 rounded-xl text-xs font-extrabold shadow-md"
-              style="background:${theme.accent}; color:${theme.btnText};">
-              Add
-            </button>
+          <form data-role="add-task-form" data-card-id="${card.id}" class="px-3.5 py-2.5 border-b border-white/5 space-y-2 shrink-0">
+            <div class="flex items-center gap-2">
+              <input name="taskText" type="text" maxlength="100" required placeholder="Add a custom task..."
+                class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#0d1015] border border-white/10 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-white/30" />
+              <button type="submit"
+                class="tactile-btn shrink-0 px-3 py-2 rounded-xl text-xs font-extrabold shadow-md"
+                style="background:${theme.accent}; color:${theme.btnText};">
+                Add
+              </button>
+            </div>
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <label class="inline-flex items-center gap-1.5 text-[10px] font-mono font-semibold text-slate-400 cursor-pointer select-none">
+                <input name="taskDaily" type="checkbox" class="w-3.5 h-3.5 rounded cursor-pointer" style="accent-color:${theme.accent};" />
+                <span>↻ Every day</span>
+              </label>
+              <div class="flex items-center gap-1" data-role="new-task-days">
+                ${DAY_LABELS.map((lbl, dIdx) => `
+                  <label class="cursor-pointer select-none">
+                    <input type="checkbox" name="taskResetDay" value="${dIdx}" class="peer sr-only" />
+                    <span class="inline-flex items-center justify-center w-5 h-5 rounded bg-white/5 border border-white/10 text-[9px] font-mono font-bold text-slate-400 peer-checked:bg-amber-400 peer-checked:text-slate-950 peer-checked:border-transparent" title="Reset every ${lbl}">${lbl[0]}</span>
+                  </label>
+                `).join('')}
+              </div>
+            </div>
           </form>
 
           <!-- Scrollable Checklist -->
@@ -1527,10 +1619,6 @@
 
         verticalScroll.appendChild(calcItem);
         verticalScroll.appendChild(taskItem);
-
-        verticalScroll.addEventListener('scroll', () => {
-          verticalScroll.classList.toggle('tasks-revealed', verticalScroll.scrollTop > 24);
-        }, { passive: true });
         slide.appendChild(verticalScroll);
         viewport.appendChild(slide);
       });
@@ -1705,13 +1793,66 @@
         const action = actionBtn.dataset.action;
 
         if (action === 'back-to-calc') {
+          state.editingTaskHeaderId = null;
           const vScroll = taskContainer.closest('.card-vertical-scroll');
           if (vScroll) vScroll.scrollTo({ top: 0, behavior: 'smooth' });
+        } else if (action === 'rename-task-header') {
+          state.editingTaskHeaderId = cardId;
+          const vScroll = taskContainer.closest('.card-vertical-scroll');
+          const prevTop = vScroll ? vScroll.scrollTop : 0;
+          renderDeck();
+          const nextVScroll = document.querySelector(`.card-vertical-scroll[data-card-id="${cardId}"]`);
+          if (nextVScroll) {
+            nextVScroll.scrollTop = prevTop;
+            const input = nextVScroll.querySelector('form[data-role="rename-task-header-form"] input[name="taskTitle"]');
+            if (input) {
+              input.focus();
+              input.select();
+            }
+          }
         } else if (action === 'toggle-task') {
           const tid = actionBtn.dataset.taskId;
           const task = (card.tasks || []).find(t => t.id === tid);
           if (task) {
             task.done = actionBtn.checked;
+            task.lastCompletedDate = task.done ? getTodayKey() : null;
+            saveState();
+            const vScroll = taskContainer.closest('.card-vertical-scroll');
+            const prevTop = vScroll ? vScroll.scrollTop : 0;
+            renderDeck();
+            const nextVScroll = document.querySelector(`.card-vertical-scroll[data-card-id="${cardId}"]`);
+            if (nextVScroll) nextVScroll.scrollTop = prevTop;
+          }
+        } else if (action === 'toggle-task-daily') {
+          const tid = actionBtn.dataset.taskId;
+          const task = (card.tasks || []).find(t => t.id === tid);
+          if (task) {
+            task.daily = !task.daily;
+            if (task.daily && task.done && !task.lastCompletedDate) {
+              task.lastCompletedDate = getTodayKey();
+            }
+            saveState();
+            const vScroll = taskContainer.closest('.card-vertical-scroll');
+            const prevTop = vScroll ? vScroll.scrollTop : 0;
+            renderDeck();
+            const nextVScroll = document.querySelector(`.card-vertical-scroll[data-card-id="${cardId}"]`);
+            if (nextVScroll) nextVScroll.scrollTop = prevTop;
+            showToast(task.daily ? 'Task will reset daily' : 'Daily reset turned off');
+          }
+        } else if (action === 'toggle-task-day') {
+          const tid = actionBtn.dataset.taskId;
+          const day = Number(actionBtn.dataset.day);
+          const task = (card.tasks || []).find(t => t.id === tid);
+          if (task && Number.isInteger(day) && day >= 0 && day <= 6) {
+            if (!Array.isArray(task.resetDays)) task.resetDays = [];
+            if (task.resetDays.includes(day)) {
+              task.resetDays = task.resetDays.filter(d => d !== day);
+            } else {
+              task.resetDays.push(day);
+            }
+            if (task.resetDays.length > 0 && task.done && !task.lastCompletedDate) {
+              task.lastCompletedDate = getTodayKey();
+            }
             saveState();
             const vScroll = taskContainer.closest('.card-vertical-scroll');
             const prevTop = vScroll ? vScroll.scrollTop : 0;
@@ -1856,16 +1997,44 @@
     // Save customized card backplate or add a new task
     deckViewport.addEventListener('submit', (e) => {
       const form = e.target;
+      if (form.dataset.role === 'rename-task-header-form') {
+        e.preventDefault();
+        const cardId = form.dataset.cardId;
+        const card = state.cards.find(c => c.id === cardId);
+        if (!card) return;
+        const input = form.querySelector('input[name="taskTitle"]');
+        const nextTitle = (input && input.value ? input.value : '').trim();
+        card.taskTitle = nextTitle || '';
+        state.editingTaskHeaderId = null;
+        saveState();
+        const vScroll = form.closest('.card-vertical-scroll');
+        const prevTop = vScroll ? vScroll.scrollTop : 0;
+        renderDeck();
+        const nextVScroll = document.querySelector(`.card-vertical-scroll[data-card-id="${cardId}"]`);
+        if (nextVScroll) nextVScroll.scrollTop = prevTop;
+        showToast('Task header updated');
+        return;
+      }
       if (form.dataset.role === 'add-task-form') {
         e.preventDefault();
         const cardId = form.dataset.cardId;
         const card = state.cards.find(c => c.id === cardId);
         if (!card) return;
         const input = form.querySelector('input[name="taskText"]');
+        const dailyInput = form.querySelector('input[name="taskDaily"]');
+        const dayInputs = Array.from(form.querySelectorAll('input[name="taskResetDay"]:checked'));
+        const resetDays = dayInputs.map(el => Number(el.value)).filter(n => Number.isInteger(n) && n >= 0 && n <= 6);
         const text = (input.value || '').trim();
         if (!text) return;
         if (!Array.isArray(card.tasks)) card.tasks = [];
-        card.tasks.push({ id: makeId(), text, done: false });
+        card.tasks.push({
+          id: makeId(),
+          text,
+          done: false,
+          daily: Boolean(dailyInput && dailyInput.checked),
+          resetDays,
+          lastCompletedDate: null
+        });
         saveState();
         const vScroll = form.closest('.card-vertical-scroll');
         const prevTop = vScroll ? vScroll.scrollTop : 0;

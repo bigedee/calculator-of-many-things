@@ -27,7 +27,8 @@
       margin: 0;
       padding: 0;
       padding-top: env(safe-area-inset-top);
-      height: 100%;
+      padding-bottom: env(safe-area-inset-bottom);
+      min-height: 100dvh;
       background-color: #0b0d10;
       font-family: var(--font-sans);
       background:
@@ -36,7 +37,7 @@
         radial-gradient(circle at 50% 90%, rgba(16, 185, 129, 0.06), transparent 42%),
         linear-gradient(180deg, #0b0d10 0%, #0f1217 100%);
       color: #e2e8f0;
-      overflow-x: hidden;
+      overflow-x: clip;
     }
 
     /* 3D Deck Perspective */
@@ -48,29 +49,7 @@
       transform: translateZ(0);
     }
 
-    .deck-card-slot {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      width: min(84vw, 351px);
-      height: min(72vh, 585px);
-      min-height: 495px;
-      transform-style: flat;
-      -webkit-transform-style: flat;
-      backface-visibility: hidden;
-      -webkit-backface-visibility: hidden;
-      contain: layout style paint;
-      transition:
-        transform 0.46s cubic-bezier(0.18, 0.9, 0.24, 1),
-        opacity 0.32s cubic-bezier(0.18, 0.9, 0.24, 1);
-      will-change: transform, opacity;
-    }
-
-    .deck-card-slot.dragging {
-      transition: none !important;
-    }
-
-    /* Smooth Cross-Flip Wrapper (avoids iOS Safari 3D backface/z-fighting bugs) */
+    /* Smooth Lift-and-Slide Swap (avoids iOS Safari 3D backface/z-fighting bugs) */
     .card-flip-inner {
       position: relative;
       width: 100%;
@@ -95,13 +74,13 @@
         inset 0 1px 0 rgba(255, 255, 255, 0.12),
         inset 0 -2px 0 rgba(0, 0, 0, 0.65);
       transition:
-        transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-        opacity 0.26s ease;
+        transform 0.32s cubic-bezier(0.2, 0.9, 0.25, 1),
+        opacity 0.22s ease;
       will-change: transform, opacity;
     }
 
     .card-face-front {
-      transform: scale(1) translateY(0);
+      transform: translate3d(0, 0, 0) scale(1);
       opacity: 1;
       z-index: 2;
       pointer-events: auto;
@@ -109,24 +88,50 @@
 
     .card-face-back {
       background: linear-gradient(165deg, #171b22 0%, #111419 100%);
-      transform: scale(0.95) translateY(10px);
+      transform: translate3d(0, 28px, 0) scale(0.98);
       opacity: 0;
       z-index: 1;
       pointer-events: none;
     }
 
     .card-flip-inner.is-flipped .card-face-front {
-      transform: scale(0.95) translateY(-10px);
+      transform: translate3d(0, -24px, 0) scale(0.96);
       opacity: 0;
       z-index: 1;
       pointer-events: none;
     }
 
     .card-flip-inner.is-flipped .card-face-back {
-      transform: scale(1) translateY(0);
+      transform: translate3d(0, 0, 0) scale(1);
       opacity: 1;
       z-index: 2;
       pointer-events: auto;
+    }
+
+    .deck-card-slot {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: min(352px, 84vw);
+      height: clamp(430px, 64dvh, 560px);
+      transform-origin: center center;
+      transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.25s ease;
+      will-change: transform, opacity;
+      contain: layout style paint;
+    }
+
+    .deck-card-slot.dragging {
+      transition: none;
+    }
+
+    /* Peel-and-Deal outgoing / incoming card polish */
+    .deck-card-slot.deal-out-left {
+      transform: translate3d(-50%, -50%, 0) scale(0.95) !important;
+      opacity: 0 !important;
+    }
+    .deck-card-slot.deal-out-right {
+      transform: translate3d(-50%, -50%, 0) scale(0.95) !important;
+      opacity: 0 !important;
     }
 
     /* Recessed Backlit LCD Screen */
@@ -351,10 +356,10 @@
     }
   </style>
 </head>
-<body class="flex flex-col min-h-screen">
+<body class="flex flex-col min-h-[100dvh]">
 
   <!-- Top Studio Header -->
-  <header class="w-full max-w-5xl mx-auto px-4 pt-3.5 pb-1.5 flex items-center justify-between gap-3 z-20">
+  <header class="w-full max-w-5xl mx-auto px-4 pt-2.5 pb-1 flex items-center justify-between gap-3 z-20 shrink-0">
     <div class="flex items-center gap-2.5 min-w-0">
       <div class="w-9 h-9 rounded-xl bg-slate-900 border border-white/10 text-amber-400 flex items-center justify-center shadow-lg shrink-0">
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -418,7 +423,7 @@
   </nav>
 
   <!-- Main Deck Stage -->
-  <main class="relative flex-1 flex items-center justify-center w-full overflow-hidden">
+  <main class="relative flex-1 min-h-[450px] flex items-center justify-center w-full overflow-clip">
     <!-- Desktop Left Arrow -->
     <button id="prevCardBtn" aria-label="Previous calculator"
       class="tactile-btn hidden sm:flex items-center justify-center w-11 h-11 rounded-full bg-[#171b22]/90 hover:bg-[#222832] text-slate-200 border border-white/10 shadow-xl backdrop-blur absolute left-4 lg:left-10 z-30 disabled:opacity-25 disabled:cursor-not-allowed">
@@ -428,7 +433,7 @@
     </button>
 
     <!-- 3D Deck Viewport -->
-    <div id="deckViewport" class="deck-viewport relative w-full h-[min(75vh,612px)] min-h-[518px] flex items-center justify-center">
+    <div id="deckViewport" class="deck-viewport relative w-full h-full max-h-[612px] min-h-0 flex items-center justify-center">
       <!-- Cards injected by JS -->
     </div>
 
@@ -442,7 +447,7 @@
   </main>
 
   <!-- Compact Footer -->
-  <footer class="w-full max-w-md mx-auto px-4 pb-3 pt-1 flex items-center justify-between sm:justify-center gap-4 text-[11px] text-slate-400 z-20">
+  <footer class="w-full max-w-md mx-auto px-4 pb-2.5 pt-1 flex items-center justify-between sm:justify-center gap-4 text-[11px] text-slate-400 z-20 shrink-0">
     <button id="prevCardMobileBtn" class="tactile-btn sm:hidden flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#171b22] border border-white/10 text-slate-200 font-semibold disabled:opacity-30">
       <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
       Prev
@@ -1089,15 +1094,15 @@
             </div>
 
             <!-- Recessed Backlit LCD Screen -->
-            <div class="px-4 pb-2.5 shrink-0">
-              <div class="lcd-screen rounded-2xl px-3.5 py-2.5 flex flex-col justify-between min-h-[104px]"
+            <div class="px-3.5 pb-2 shrink-0">
+              <div class="lcd-screen rounded-2xl px-3 py-2 flex flex-col justify-between min-h-[84px] sm:min-h-[104px]"
                    style="border-color: rgba(255,255,255,0.08);">
                 <div class="flex items-center justify-between text-[10px] font-bold tracking-wider uppercase" style="color:${theme.lcdDim};">
                   <span>${escapeHtml(topLineLeft)}</span>
                   <span>${escapeHtml(topLineRight)}</span>
                 </div>
 
-                <div class="mt-1 text-right text-3xl sm:text-[36px] font-bold tracking-tight leading-none overflow-x-auto whitespace-nowrap slim-scroll"
+                <div class="mt-1 text-right text-2xl sm:text-[36px] font-bold tracking-tight leading-none overflow-x-auto whitespace-nowrap slim-scroll"
                      style="color:${theme.lcdText}; text-shadow: 0 0 18px ${theme.glow};">
                   ${mainReadout}
                 </div>
@@ -1113,12 +1118,12 @@
             </div>
 
             <!-- Quick-Add Memory / Preset Keys -->
-            <div class="px-4 pb-2.5 flex items-center gap-1.5 shrink-0">
+            <div class="px-3.5 pb-2 flex items-center gap-1.5 shrink-0">
               ${chipsHtml}
             </div>
 
             <!-- Classic 4-Column Hardware Keypad Grid -->
-            <div class="px-4 pb-2.5 flex-1 grid grid-cols-4 gap-2 min-h-0">
+            <div class="px-3.5 pb-2 flex-1 grid grid-cols-4 gap-1.5 sm:gap-2 min-h-0">
               <!-- Row 1 -->
               <button type="button" data-action="key" data-key="AC" class="hw-key hw-key-fn rounded-xl text-xs sm:text-sm font-bold">AC</button>
               <button type="button" data-action="key" data-key="BS" class="hw-key hw-key-op rounded-xl text-sm font-bold" title="Backspace">⌫</button>
@@ -1310,17 +1315,18 @@
 
         const baseSpread = isNarrow ? 45 : 168;
         const translateX = offset * baseSpread + (offset === 0 ? dragOffsetX : dragOffsetX * 0.28);
-        const translateY = abs * 11;
-        const scale = offset === 0 ? 1 : (abs === 1 ? 0.87 : 0.76);
-        const rotateZ = offset === 0 ? (dragOffsetX * 0.015) : offset * 1.8;
-        const opacity = offset === 0 ? 1 : (abs === 1 ? (isNarrow ? 0.48 : 0.72) : 0.22);
+        const liftY = offset === 0 && Math.abs(dragOffsetX) > 6 ? -Math.min(8, Math.abs(dragOffsetX) * 0.05) : 0;
+        const translateY = abs * 10 + liftY;
+        const scale = offset === 0
+          ? (1 + Math.min(0.02, Math.abs(dragOffsetX) * 0.00018))
+          : (abs === 1 ? 0.88 : 0.78);
+        const opacity = offset === 0 ? 1 : (abs === 1 ? (isNarrow ? 0.45 : 0.68) : 0.16);
 
         slot.style.zIndex = String(30 - abs * 10);
         slot.style.opacity = String(opacity);
         slot.style.pointerEvents = abs <= 1 ? 'auto' : 'none';
         slot.style.cursor = offset === 0 ? 'default' : 'pointer';
-        slot.style.transform = `translate(-50%, -50%) translate3d(${translateX}px, ${translateY - (slot.offsetHeight * 0.5 - slot.offsetHeight * 0.5)}px, 0) scale(${scale}) rotate(${rotateZ}deg)`;
-        slot.style.transform = `translate3d(calc(-50% + ${translateX}px), calc(-50% + ${translateY}px), 0) scale(${scale}) rotate(${rotateZ}deg)`;
+        slot.style.transform = `translate3d(calc(-50% + ${translateX}px), calc(-50% + ${translateY}px), 0) scale(${scale})`;
       });
     }
 
@@ -1374,9 +1380,20 @@
     function goToCard(index) {
       if (state.cards.length === 0) return;
       const clamped = Math.max(0, Math.min(state.cards.length - 1, index));
-      if (clamped !== state.activeIndex) {
-        state.flippedCardId = null;
-        state.activeIndex = clamped;
+      if (clamped === state.activeIndex) return;
+
+      const direction = clamped > state.activeIndex ? 'left' : 'right';
+      const currentSlot = document.querySelector(`.deck-card-slot[data-index="${state.activeIndex}"]`);
+
+      state.flippedCardId = null;
+      state.activeIndex = clamped;
+
+      if (currentSlot) {
+        currentSlot.classList.add(direction === 'left' ? 'deal-out-left' : 'deal-out-right');
+        setTimeout(() => {
+          renderDeck();
+        }, 150);
+      } else {
         renderDeck();
       }
     }

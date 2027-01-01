@@ -40,11 +40,47 @@
       overflow-x: clip;
     }
 
-    /* Deck Viewport (perspective removed to prevent iOS Safari GPU layer flashing) */
+    /* Native CSS Scroll Snap Carousel for smooth 120Hz iOS Safari swiping */
     .deck-viewport {
-      touch-action: pan-y;
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      overflow-x: auto;
+      overflow-y: hidden;
+      scroll-snap-type: x mandatory;
+      -webkit-overflow-scrolling: touch;
+      scroll-behavior: smooth;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      touch-action: pan-x;
       user-select: none;
       -webkit-user-select: none;
+    }
+
+    .deck-viewport::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* Full-width snap slide container */
+    .snap-slide {
+      flex: 0 0 100%;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      scroll-snap-align: center;
+      scroll-snap-stop: always;
+      padding: 0 16px;
+    }
+
+    /* Card Slot sized naturally inside flex slide */
+    .deck-card-slot {
+      position: relative;
+      width: min(352px, 88vw);
+      height: clamp(430px, 64dvh, 560px);
+      -webkit-backface-visibility: hidden;
+      backface-visibility: hidden;
     }
 
     /* Smooth Lift-and-Slide Swap (avoids iOS Safari 3D backface/z-fighting bugs) */
@@ -106,24 +142,6 @@
       opacity: 1;
       z-index: 2;
       pointer-events: auto;
-    }
-
-    /* Flex-centered slot using pure pixel translate3d (no calc(), no contain) */
-    .deck-card-slot {
-      position: absolute;
-      left: auto;
-      top: auto;
-      width: min(352px, 84vw);
-      height: clamp(430px, 64dvh, 560px);
-      transform-origin: center center;
-      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
-      will-change: transform, opacity;
-      -webkit-backface-visibility: hidden;
-      backface-visibility: hidden;
-    }
-
-    .deck-card-slot.dragging {
-      transition: none;
     }
 
     /* Recessed Backlit LCD Screen */
@@ -437,9 +455,9 @@
       </svg>
     </button>
 
-    <!-- Deck Viewport (flex-centered so .deck-card-slot uses pure pixel translate3d) -->
-    <div id="deckViewport" class="deck-viewport relative w-full h-full max-h-[612px] min-h-0 flex items-center justify-center">
-      <!-- Cards injected by JS -->
+    <!-- Native CSS Scroll Snap Deck Viewport -->
+    <div id="deckViewport" class="deck-viewport relative w-full h-full max-h-[612px] min-h-0">
+      <!-- Slides & Cards injected by JS -->
     </div>
 
     <!-- Desktop Right Arrow -->
@@ -525,7 +543,7 @@
   <script>
     /**
      * Calculator of Many Things — Dark Classic Hardware Deck
-     * Includes iOS Safari GPU compositing & smooth DOM-reuse animation fixes.
+     * Updated with native CSS Scroll Snap horizontal carousel for 120Hz iOS Safari swiping.
      */
     const STORAGE_KEY = 'calc_of_many_things_dark_v2';
     const EXP_STORAGE_KEY = 'calc_of_many_things_exp_v1';
@@ -713,7 +731,6 @@
     };
 
     function getExpNeeded(level) {
-      // Scales smoothly: Lv1->100, Lv2->150, Lv3->200, etc.
       return 100 + (Math.max(1, level) - 1) * 50;
     }
 
@@ -791,7 +808,6 @@
       }
 
       const rank = getRankForLevel(newLevel);
-      // Non-blocking Level Up banner
       const banner = document.createElement('div');
       banner.className = 'level-up-banner px-5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 via-yellow-300 to-amber-500 text-slate-950 font-mono font-extrabold text-sm tracking-wider shadow-2xl border border-yellow-100';
       banner.textContent = rankedUp
@@ -800,7 +816,6 @@
       document.body.appendChild(banner);
       setTimeout(() => banner.remove(), 2250);
 
-      // Golden confetti/spark burst from top EXP bar
       const rect = shell ? shell.getBoundingClientRect() : { left: window.innerWidth / 2, top: 72, width: 200, height: 40 };
       const originX = rect.left + rect.width / 2;
       const originY = rect.top + rect.height / 2;
@@ -864,10 +879,6 @@
       }
     }
 
-    /**
-     * Spawns 5-8 glowing gold EXP coin particles from the '= LOG' button
-     * that burst outward and arc smoothly into the top EXP bar.
-     */
     function awardExpWithCoins(amount, sourceEl) {
       const expAmount = Math.max(0, Math.round(Number(amount) || 0));
       if (expAmount <= 0) return;
@@ -885,7 +896,6 @@
       const endX = dstRect.left + dstRect.width * 0.42;
       const endY = dstRect.top + dstRect.height / 2;
 
-      // Floating "+X EXP" label near the '=' button
       const label = document.createElement('div');
       label.className = 'exp-float-label';
       label.textContent = `+${expAmount} EXP`;
@@ -923,17 +933,14 @@
             return;
           }
           const t = Math.min(1, (now - t0) / duration);
-          // Ease in-out cubic for snappy arc
           const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 
           let x, y;
           if (ease < 0.22) {
-            // Brief outward burst
             const p = ease / 0.22;
             x = startX + (burstX - startX) * p;
             y = startY + (burstY - startY) * p;
           } else {
-            // Smooth quadratic Bezier arc into the top EXP bar
             const p = (ease - 0.22) / 0.78;
             const inv = 1 - p;
             x = inv * inv * burstX + 2 * inv * p * ctrlX + p * p * endX;
@@ -977,7 +984,6 @@
 
     /**
      * Safe arithmetic evaluator for basic calculator expressions (+, -, ×, ÷, decimals).
-     * Avoids raw eval() on untrusted strings.
      */
     function evaluateExpression(expr) {
       const cleaned = String(expr || '')
@@ -986,7 +992,6 @@
         .replace(/[^0-9+\-*/.() ]/g, '')
         .trim();
       if (!cleaned) return null;
-      // Reject trailing operator cleanly
       const sanitized = cleaned.replace(/[+\-*/.]+$/, '');
       if (!sanitized) return null;
       try {
@@ -1210,7 +1215,7 @@
             </div>
 
             <!-- Slide-up History Drawer inside Card -->
-            <div class="history-drawer absolute inset-x-0 bottom-0 h-[58%] bg-[#12161c]/98 backdrop-blur-md border-t border-white/10 rounded-b-[28px] flex flex-col z-20 ${isHistoryOpen ? 'translate-y-0 opacity-100 pointer-events-auto' : 'translate-y-full opacity-0 pointer-events-none'}">
+            <div class="history-drawer absolute inset-x-0 bottom-0 h-[58%] bg-[#12161c]/98 backdrop-blur-md border-t border-white/10 rounded-b-[26px] flex flex-col z-20 ${isHistoryOpen ? 'translate-y-0 opacity-100 pointer-events-auto' : 'translate-y-full opacity-0 pointer-events-none'}">
               <div class="px-4 py-2.5 border-b border-white/10 flex items-center justify-between">
                 <div class="flex items-center gap-2">
                   <span class="w-2 h-2 rounded-full" style="background:${theme.accent};"></span>
@@ -1334,54 +1339,30 @@
       `;
     }
 
-    function applyDeckPositions(dragOffsetX = 0) {
-      const slots = document.querySelectorAll('.deck-card-slot');
-      const isNarrow = window.innerWidth < 640;
-
-      slots.forEach((slot) => {
-        const idx = Number(slot.dataset.index);
-        const offset = idx - state.activeIndex;
-        const abs = Math.abs(offset);
-
-        if (abs > 2) {
-          slot.style.opacity = '0';
-          slot.style.pointerEvents = 'none';
-          slot.style.zIndex = '0';
-          slot.style.transform = `translate3d(${offset > 0 ? 480 : -480}px, 0px, 0) scale(0.75)`;
-          return;
-        }
-
-        const baseSpread = isNarrow ? 45 : 168;
-        const translateX = offset * baseSpread + (offset === 0 ? dragOffsetX : dragOffsetX * 0.28);
-        const liftY = offset === 0 && Math.abs(dragOffsetX) > 6 ? -Math.min(8, Math.abs(dragOffsetX) * 0.05) : 0;
-        const translateY = abs * 10 + liftY;
-        const scale = offset === 0
-          ? (1 + Math.min(0.02, Math.abs(dragOffsetX) * 0.00018))
-          : (abs === 1 ? 0.88 : 0.78);
-        const opacity = offset === 0 ? 1 : (abs === 1 ? (isNarrow ? 0.45 : 0.68) : 0.16);
-
-        slot.style.zIndex = String(30 - abs * 10);
-        slot.style.opacity = String(opacity);
-        slot.style.pointerEvents = abs <= 1 ? 'auto' : 'none';
-        slot.style.cursor = offset === 0 ? 'default' : 'pointer';
-        slot.style.transform = `translate3d(${translateX}px, ${translateY}px, 0) scale(${scale})`;
-      });
-    }
-
     function renderDeck() {
       const viewport = document.getElementById('deckViewport');
       viewport.innerHTML = '';
 
       state.cards.forEach((card, index) => {
+        const slide = document.createElement('div');
+        slide.className = 'snap-slide';
+
         const slot = document.createElement('div');
         slot.className = 'deck-card-slot';
         slot.dataset.index = String(index);
         slot.dataset.cardId = card.id;
         slot.innerHTML = buildCardHTML(card);
-        viewport.appendChild(slot);
+
+        slide.appendChild(slot);
+        viewport.appendChild(slide);
       });
 
-      applyDeckPositions(0);
+      // Preserve active slide scroll position immediately without jump/animation
+      const prevBehavior = viewport.style.scrollBehavior;
+      viewport.style.scrollBehavior = 'auto';
+      viewport.scrollLeft = state.activeIndex * viewport.clientWidth;
+      viewport.style.scrollBehavior = prevBehavior || '';
+
       renderIndexBar();
       updateControls();
     }
@@ -1418,9 +1399,8 @@
     function goToCard(index) {
       if (state.cards.length === 0) return;
       const clamped = Math.max(0, Math.min(state.cards.length - 1, index));
-      if (clamped === state.activeIndex) return;
+      const viewport = document.getElementById('deckViewport');
 
-      // Close flip state on the outgoing card without rebuilding the DOM
       if (state.flippedCardId) {
         const prevInner = document.querySelector(`.card-flip-inner[data-card-id="${state.flippedCardId}"]`);
         if (prevInner) prevInner.classList.remove('is-flipped');
@@ -1428,9 +1408,12 @@
       }
 
       state.activeIndex = clamped;
-      applyDeckPositions(0);
       renderIndexBar();
       updateControls();
+
+      if (viewport) {
+        viewport.scrollTo({ left: clamped * viewport.clientWidth, behavior: 'smooth' });
+      }
     }
 
     function logValueToCard(card, rawVal, noteText) {
@@ -1498,7 +1481,6 @@
         return;
       }
 
-      // Prevent duplicate trailing operator
       if (/[+\-×÷]/.test(key) && /[+\-×÷]$/.test(current)) {
         state.exprMap[card.id] = current.slice(0, -1) + key;
       } else if (current.length < 18) {
@@ -1540,11 +1522,6 @@
       const cardId = slot.dataset.cardId;
       const card = state.cards.find(c => c.id === cardId);
       if (!card) return;
-
-      if (idx !== state.activeIndex) {
-        goToCard(idx);
-        return;
-      }
 
       const actionBtn = e.target.closest('[data-action]');
       if (!actionBtn) return;
@@ -1682,71 +1659,27 @@
       showToast('Card updated!');
     });
 
-    // Swipe / Drag Gestures (disabled when flipped or pressing keypad/inputs)
-    let dragState = { active: false, startX: 0, startY: 0, dx: 0, isHorizontal: null, rafId: null };
-
-    deckViewport.addEventListener('pointerdown', (e) => {
-      const activeCard = state.cards[state.activeIndex];
-      if (!activeCard) return;
-      if (state.flippedCardId === activeCard.id) return;
-      if (e.target.closest('button, input, select, textarea, a, label')) return;
-
-      dragState.active = true;
-      dragState.startX = e.clientX;
-      dragState.startY = e.clientY;
-      dragState.dx = 0;
-      dragState.isHorizontal = null;
-    });
-
-    window.addEventListener('pointermove', (e) => {
-      if (!dragState.active) return;
-      const dx = e.clientX - dragState.startX;
-      const dy = e.clientY - dragState.startY;
-      if (dragState.isHorizontal === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
-        dragState.isHorizontal = Math.abs(dx) > Math.abs(dy);
-      }
-      if (dragState.isHorizontal) {
-        dragState.dx = dx;
-        document.querySelectorAll('.deck-card-slot').forEach(s => s.classList.add('dragging'));
-        const atEdge = (state.activeIndex === 0 && dx > 0) || (state.activeIndex === state.cards.length - 1 && dx < 0);
-        const dampedDx = atEdge ? dx * 0.28 : dx;
-        if (!dragState.rafId) {
-          dragState.rafId = requestAnimationFrame(() => {
-            dragState.rafId = null;
-            applyDeckPositions(dampedDx);
-          });
+    // Lightweight scroll sync listener (never rebuilds DOM during swipes)
+    let scrollSyncRaf = null;
+    deckViewport.addEventListener('scroll', () => {
+      if (scrollSyncRaf) return;
+      scrollSyncRaf = requestAnimationFrame(() => {
+        scrollSyncRaf = null;
+        const width = deckViewport.clientWidth;
+        if (!width) return;
+        const newIndex = Math.max(0, Math.min(state.cards.length - 1, Math.round(deckViewport.scrollLeft / width)));
+        if (newIndex !== state.activeIndex) {
+          if (state.flippedCardId) {
+            const prevInner = document.querySelector(`.card-flip-inner[data-card-id="${state.flippedCardId}"]`);
+            if (prevInner) prevInner.classList.remove('is-flipped');
+            state.flippedCardId = null;
+          }
+          state.activeIndex = newIndex;
+          renderIndexBar();
+          updateControls();
         }
-      }
-    });
-
-    function finishDrag() {
-      if (!dragState.active) return;
-      if (dragState.rafId) {
-        cancelAnimationFrame(dragState.rafId);
-        dragState.rafId = null;
-      }
-      const dx = dragState.dx;
-      const wasHorizontal = dragState.isHorizontal;
-      dragState.active = false;
-      dragState.dx = 0;
-      dragState.isHorizontal = null;
-      document.querySelectorAll('.deck-card-slot').forEach(s => s.classList.remove('dragging'));
-
-      if (wasHorizontal) {
-        if (dx < -65 && state.activeIndex < state.cards.length - 1) {
-          goToCard(state.activeIndex + 1);
-          return;
-        }
-        if (dx > 65 && state.activeIndex > 0) {
-          goToCard(state.activeIndex - 1);
-          return;
-        }
-      }
-      applyDeckPositions(0);
-    }
-
-    window.addEventListener('pointerup', finishDrag);
-    window.addEventListener('pointercancel', finishDrag);
+      });
+    }, { passive: true });
 
     // Navigation buttons
     document.getElementById('deckIndexBar').addEventListener('click', (e) => {
@@ -1826,10 +1759,8 @@
       if (btn) btn.disabled = true;
       if (icon) icon.classList.add('animate-spin');
 
-      // 1. Preserve all local save data before refreshing
       saveState();
 
-      // 2. Update any Service Worker registrations and clear stale Cache Storage entries
       try {
         if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
           const registrations = await navigator.serviceWorker.getRegistrations();
@@ -1843,7 +1774,6 @@
         console.warn('Cache/SW cleanup skipped:', err);
       }
 
-      // 3. Inside Canvas/sandboxed previews (srcdoc/blob/about:), skip page navigation
       const isHostedPage = /^https?:$/i.test(window.location.protocol) && window.self === window.top;
       if (!isHostedPage) {
         setTimeout(() => {
@@ -1857,7 +1787,6 @@
         return;
       }
 
-      // 4. On a hosted/installed browser, perform a cache-busting hard reload
       showToast('Refreshing to newest version…');
       setTimeout(() => {
         try {
@@ -1914,7 +1843,15 @@
       );
     });
 
-    window.addEventListener('resize', () => applyDeckPositions(0));
+    window.addEventListener('resize', () => {
+      const viewport = document.getElementById('deckViewport');
+      if (viewport && viewport.clientWidth) {
+        const prevBehavior = viewport.style.scrollBehavior;
+        viewport.style.scrollBehavior = 'auto';
+        viewport.scrollLeft = state.activeIndex * viewport.clientWidth;
+        viewport.style.scrollBehavior = prevBehavior || '';
+      }
+    });
 
     loadState();
     renderExpBar();

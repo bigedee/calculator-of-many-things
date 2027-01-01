@@ -48,7 +48,7 @@
     .deck-viewport {
       display: flex;
       flex-direction: row;
-      align-items: center;
+      align-items: stretch;
       overflow-x: auto;
       overflow-y: hidden;
       scroll-snap-type: x mandatory;
@@ -56,7 +56,7 @@
       scroll-behavior: smooth;
       scrollbar-width: none;
       -ms-overflow-style: none;
-      touch-action: pan-x;
+      touch-action: pan-x pan-y;
       user-select: none;
       -webkit-user-select: none;
     }
@@ -70,6 +70,32 @@
       flex: 0 0 100%;
       width: 100%;
       height: 100%;
+      display: block;
+      scroll-snap-align: center;
+      scroll-snap-stop: always;
+      padding: 0;
+    }
+
+    /* Vertical Scroll Snap wrapper per card slide */
+    .card-vertical-scroll {
+      height: 100%;
+      width: 100%;
+      overflow-y: auto;
+      overflow-x: hidden;
+      scroll-snap-type: y mandatory;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+
+    .card-vertical-scroll::-webkit-scrollbar {
+      display: none;
+    }
+
+    .vertical-snap-item {
+      height: 100%;
+      min-height: 100%;
+      width: 100%;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -85,6 +111,34 @@
       height: clamp(430px, 64dvh, 560px);
       -webkit-backface-visibility: hidden;
       backface-visibility: hidden;
+    }
+
+    /* Task Card chassis matching the calculator card */
+    .task-card {
+      position: relative;
+      width: min(352px, 84vw);
+      height: clamp(430px, 64dvh, 560px);
+      border-radius: 26px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(165deg, #1d222a 0%, #14181e 55%, #101318 100%);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow:
+        0 24px 52px -18px rgba(0, 0, 0, 0.78),
+        0 10px 22px -8px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        inset 0 -2px 0 rgba(0, 0, 0, 0.65);
+      -webkit-backface-visibility: hidden;
+      backface-visibility: hidden;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+
+    .card-vertical-scroll.tasks-revealed .task-card {
+      opacity: 1;
+      pointer-events: auto;
     }
 
     /* Smooth Lift-and-Slide Swap (avoids iOS Safari 3D backface/z-fighting bugs) */
@@ -461,7 +515,7 @@
     </button>
 
     <!-- Native CSS Scroll Snap Deck Viewport -->
-    <div id="deckViewport" class="deck-viewport relative w-full h-full max-h-[612px] min-h-0">
+    <div id="deckViewport" class="deck-viewport relative w-full h-[clamp(460px,68dvh,612px)] min-h-0">
       <!-- Slides & Cards injected by JS -->
     </div>
 
@@ -770,7 +824,8 @@
           if (Array.isArray(parsed) && parsed.length > 0) {
             state.cards = parsed.map(c => ({
               ...c,
-              expPerLog: Number.isFinite(Number(c.expPerLog)) && Number(c.expPerLog) >= 0 ? Number(c.expPerLog) : DEFAULT_EXP_PER_LOG
+              expPerLog: Number.isFinite(Number(c.expPerLog)) && Number(c.expPerLog) >= 0 ? Number(c.expPerLog) : DEFAULT_EXP_PER_LOG,
+              tasks: Array.isArray(c.tasks) ? c.tasks : []
             }));
           }
         }
@@ -1235,6 +1290,11 @@
                 <span class="w-1.5 h-1.5 rounded-full" style="background:${theme.accent};"></span>
                 <span>History (${card.entries.length})</span>
               </button>
+              <button type="button" data-action="scroll-to-tasks"
+                class="tactile-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] font-bold text-slate-300"
+                title="Scroll up to view tasks">
+                <span>↑ Tasks (${(card.tasks || []).filter(t => !t.done).length})</span>
+              </button>
               <button type="button" data-action="undo"
                 class="tactile-btn text-slate-400 hover:text-slate-200 font-semibold disabled:opacity-30"
                 ${card.entries.length === 0 ? 'disabled' : ''}>
@@ -1367,6 +1427,79 @@
       `;
     }
 
+    function buildTaskCardHTML(card) {
+      const theme = THEMES[card.theme] || THEMES.amber;
+      const tasks = Array.isArray(card.tasks) ? card.tasks : [];
+      const doneCount = tasks.filter(t => t.done).length;
+
+      const listHtml = tasks.length === 0
+        ? `<div class="text-[11px] font-mono text-slate-500 text-center py-10">NO TASKS YET — ADD ONE ABOVE</div>`
+        : tasks.map(task => `
+          <div class="flex items-center gap-2.5 py-2.5 border-b border-white/5 last:border-b-0">
+            <input type="checkbox" data-action="toggle-task" data-task-id="${task.id}" ${task.done ? 'checked' : ''}
+              class="w-4 h-4 rounded accent-amber-500 shrink-0 cursor-pointer"
+              style="accent-color:${theme.accent};" />
+            <span class="flex-1 min-w-0 text-xs font-medium break-words ${task.done ? 'line-through text-slate-500' : 'text-slate-200'}">
+              ${escapeHtml(task.text)}
+            </span>
+            <button type="button" data-action="delete-task" data-task-id="${task.id}" title="Delete task"
+              class="p-1 rounded hover:bg-white/10 text-slate-500 hover:text-rose-400 shrink-0">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        `).join('');
+
+      return `
+        <div class="task-card" data-card-id="${card.id}">
+          <!-- Accent Top Bar -->
+          <div class="h-1 w-full shrink-0" style="background:${theme.accent}; box-shadow: 0 0 12px ${theme.glow};"></div>
+
+          <!-- Header -->
+          <div class="px-4 pt-3 pb-2.5 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-base shrink-0">${escapeHtml(card.emoji)}</span>
+              <div class="min-w-0">
+                <h2 class="text-sm font-extrabold tracking-tight text-slate-100 truncate">${escapeHtml(card.title)} Tasks</h2>
+                <span class="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-[10px] font-mono font-bold text-slate-300">
+                  ${doneCount} / ${tasks.length} Done
+                </span>
+              </div>
+            </div>
+            <button type="button" data-action="back-to-calc"
+              class="tactile-btn shrink-0 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 text-[11px] font-bold text-slate-100">
+              Back to Calc
+            </button>
+          </div>
+
+          <!-- Add Task Form -->
+          <form data-role="add-task-form" data-card-id="${card.id}" class="px-3.5 py-2.5 border-b border-white/5 flex items-center gap-2 shrink-0">
+            <input name="taskText" type="text" maxlength="100" required placeholder="Add a custom task..."
+              class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#0d1015] border border-white/10 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-white/30" />
+            <button type="submit"
+              class="tactile-btn shrink-0 px-3 py-2 rounded-xl text-xs font-extrabold shadow-md"
+              style="background:${theme.accent}; color:${theme.btnText};">
+              Add
+            </button>
+          </form>
+
+          <!-- Scrollable Checklist -->
+          <div class="flex-1 overflow-y-auto slim-scroll px-4 py-1">
+            ${listHtml}
+          </div>
+
+          <!-- Footer -->
+          <div class="px-4 py-2.5 bg-[#0e1116] border-t border-white/5 flex items-center justify-between text-[11px] font-mono shrink-0">
+            <span class="text-slate-500">Scroll down for calc</span>
+            <button type="button" data-action="clear-completed-tasks"
+              class="tactile-btn text-rose-400 hover:text-rose-300 font-semibold disabled:opacity-30"
+              ${doneCount === 0 ? 'disabled' : ''}>
+              Clear Completed
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
     function renderDeck() {
       const viewport = document.getElementById('deckViewport');
       viewport.innerHTML = '';
@@ -1375,13 +1508,30 @@
         const slide = document.createElement('div');
         slide.className = 'snap-slide';
 
+        const verticalScroll = document.createElement('div');
+        verticalScroll.className = 'card-vertical-scroll';
+        verticalScroll.dataset.cardId = card.id;
+
+        const calcItem = document.createElement('div');
+        calcItem.className = 'vertical-snap-item';
         const slot = document.createElement('div');
         slot.className = 'deck-card-slot';
         slot.dataset.index = String(index);
         slot.dataset.cardId = card.id;
         slot.innerHTML = buildCardHTML(card);
+        calcItem.appendChild(slot);
 
-        slide.appendChild(slot);
+        const taskItem = document.createElement('div');
+        taskItem.className = 'vertical-snap-item';
+        taskItem.innerHTML = buildTaskCardHTML(card);
+
+        verticalScroll.appendChild(calcItem);
+        verticalScroll.appendChild(taskItem);
+
+        verticalScroll.addEventListener('scroll', () => {
+          verticalScroll.classList.toggle('tasks-revealed', verticalScroll.scrollTop > 24);
+        }, { passive: true });
+        slide.appendChild(verticalScroll);
         viewport.appendChild(slide);
       });
 
@@ -1530,7 +1680,8 @@
         target: 100,
         expPerLog: DEFAULT_EXP_PER_LOG,
         chips: [5, 10, 25, 50],
-        entries: []
+        entries: [],
+        tasks: []
       };
       state.cards.push(newCard);
       state.activeIndex = state.cards.length - 1;
@@ -1544,6 +1695,51 @@
     const deckViewport = document.getElementById('deckViewport');
 
     deckViewport.addEventListener('click', (e) => {
+      const taskContainer = e.target.closest('.task-card');
+      if (taskContainer) {
+        const cardId = taskContainer.dataset.cardId;
+        const card = state.cards.find(c => c.id === cardId);
+        if (!card) return;
+        const actionBtn = e.target.closest('[data-action]');
+        if (!actionBtn) return;
+        const action = actionBtn.dataset.action;
+
+        if (action === 'back-to-calc') {
+          const vScroll = taskContainer.closest('.card-vertical-scroll');
+          if (vScroll) vScroll.scrollTo({ top: 0, behavior: 'smooth' });
+        } else if (action === 'toggle-task') {
+          const tid = actionBtn.dataset.taskId;
+          const task = (card.tasks || []).find(t => t.id === tid);
+          if (task) {
+            task.done = actionBtn.checked;
+            saveState();
+            const vScroll = taskContainer.closest('.card-vertical-scroll');
+            const prevTop = vScroll ? vScroll.scrollTop : 0;
+            renderDeck();
+            const nextVScroll = document.querySelector(`.card-vertical-scroll[data-card-id="${cardId}"]`);
+            if (nextVScroll) nextVScroll.scrollTop = prevTop;
+          }
+        } else if (action === 'delete-task') {
+          const tid = actionBtn.dataset.taskId;
+          card.tasks = (card.tasks || []).filter(t => t.id !== tid);
+          saveState();
+          const vScroll = taskContainer.closest('.card-vertical-scroll');
+          const prevTop = vScroll ? vScroll.scrollTop : 0;
+          renderDeck();
+          const nextVScroll = document.querySelector(`.card-vertical-scroll[data-card-id="${cardId}"]`);
+          if (nextVScroll) nextVScroll.scrollTop = prevTop;
+        } else if (action === 'clear-completed-tasks') {
+          card.tasks = (card.tasks || []).filter(t => !t.done);
+          saveState();
+          const vScroll = taskContainer.closest('.card-vertical-scroll');
+          const prevTop = vScroll ? vScroll.scrollTop : 0;
+          renderDeck();
+          const nextVScroll = document.querySelector(`.card-vertical-scroll[data-card-id="${cardId}"]`);
+          if (nextVScroll) nextVScroll.scrollTop = prevTop;
+        }
+        return;
+      }
+
       const slot = e.target.closest('.deck-card-slot');
       if (!slot) return;
       const idx = Number(slot.dataset.index);
@@ -1555,7 +1751,10 @@
       if (!actionBtn) return;
       const action = actionBtn.dataset.action;
 
-      if (action === 'flip') {
+      if (action === 'scroll-to-tasks') {
+        const vScroll = slot.closest('.card-vertical-scroll');
+        if (vScroll) vScroll.scrollTo({ top: vScroll.clientHeight, behavior: 'smooth' });
+      } else if (action === 'flip') {
         state.flippedCardId = state.flippedCardId === cardId ? null : cardId;
         const inner = slot.querySelector('.card-flip-inner');
         if (inner) inner.classList.toggle('is-flipped', state.flippedCardId === cardId);
@@ -1654,9 +1853,27 @@
       }
     });
 
-    // Save customized card backplate
+    // Save customized card backplate or add a new task
     deckViewport.addEventListener('submit', (e) => {
       const form = e.target;
+      if (form.dataset.role === 'add-task-form') {
+        e.preventDefault();
+        const cardId = form.dataset.cardId;
+        const card = state.cards.find(c => c.id === cardId);
+        if (!card) return;
+        const input = form.querySelector('input[name="taskText"]');
+        const text = (input.value || '').trim();
+        if (!text) return;
+        if (!Array.isArray(card.tasks)) card.tasks = [];
+        card.tasks.push({ id: makeId(), text, done: false });
+        saveState();
+        const vScroll = form.closest('.card-vertical-scroll');
+        const prevTop = vScroll ? vScroll.scrollTop : 0;
+        renderDeck();
+        const nextVScroll = document.querySelector(`.card-vertical-scroll[data-card-id="${cardId}"]`);
+        if (nextVScroll) nextVScroll.scrollTop = prevTop;
+        return;
+      }
       if (form.dataset.role !== 'edit-form') return;
       e.preventDefault();
       const slot = form.closest('.deck-card-slot');
